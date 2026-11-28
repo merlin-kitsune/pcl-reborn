@@ -1616,6 +1616,15 @@ OnLoaded:
     End Function
 
     ''' <summary>
+    ''' 判断是否需要用 Mojang 修复版兜底替换 lwjgl-freetype 原生库。
+    ''' 26.x 官方 Json 已使用 3.4.3-mojang-2.15.0 构建，不再替换；1.21.11 及更低版本继续替换。
+    ''' 无法确定版本（9999.0.0）时按旧版本处理，避免漏掉兜底。
+    ''' </summary>
+    Private Function McLibFreetypeFallbackNeeded(MinecraftVersion As Version) As Boolean
+        Return MinecraftVersion Is Nothing OrElse MinecraftVersion.Major >= 1000 OrElse MinecraftVersion.Major < 26
+    End Function
+
+    ''' <summary>
     ''' 返回指定版本与 classifier 的官方原生包 URL、SHA1 与大小；没有对应项时返回 Nothing。
     ''' </summary>
     Private Function McLibFreetypeNativeGet(Version As String, Classifier As String) As String()
@@ -1701,7 +1710,7 @@ OnLoaded:
 
         '获取当前支持库列表
         Logger.Info($"获取支持库列表：{Instance.Name}")
-        Dim Result = McLibListGetWithJson(Instance.JsonObject)
+        Dim Result = McLibListGetWithJson(Instance.JsonObject, MinecraftVersion:=Instance.Version.Vanilla)
 
         '需要添加原版 Jar
         If IncludeMainJar Then
@@ -1749,7 +1758,7 @@ OnLoaded:
     ''' <summary>
     ''' 获取 Minecraft 某一版本忽视继承的支持库列表，即结果中没有继承项。
     ''' </summary>
-    Public Function McLibListGetWithJson(JsonObject As JObject, Optional KeepSameNameDifferentVersionResult As Boolean = False, Optional CustomMcFolder As String = Nothing) As List(Of McLibEntry)
+    Public Function McLibListGetWithJson(JsonObject As JObject, Optional KeepSameNameDifferentVersionResult As Boolean = False, Optional CustomMcFolder As String = Nothing, Optional MinecraftVersion As Version = Nothing) As List(Of McLibEntry)
         CustomMcFolder = If(CustomMcFolder, McFolderSelected)
 
         '转换为 LibToken
@@ -1828,10 +1837,12 @@ OnLoaded:
 
         Next
 
-        '将 1.20.5+ 的 lwjgl-freetype 原生库替换为 Mojang 修复版构建
-        For Each LibEntry As McLibEntry In BasicArray
-            McLibFreetypePatch(LibEntry, CustomMcFolder)
-        Next
+        '1.21.11 及更早版本使用 Mojang 修复版兜底；26.x 官方 Json 已使用修复版，不再替换
+        If McLibFreetypeFallbackNeeded(MinecraftVersion) Then
+            For Each LibEntry As McLibEntry In BasicArray
+                McLibFreetypePatch(LibEntry, CustomMcFolder)
+            Next
+        End If
 
         '去重
         Dim ResultArray As New Dictionary(Of String, McLibEntry)

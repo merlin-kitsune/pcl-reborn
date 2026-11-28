@@ -11,6 +11,11 @@ Public Class FormMain
         Dim FeatureList As New List(Of KeyValuePair(Of Integer, String))
         '统计更新日志条目
         If BuildType = BuildTypes.Release Then
+            If LastVersion < 421 Then 'Release 2.99.5.2
+                FeatureList.Add(New KeyValuePair(Of Integer, String)(12, "修复：26.3 Fabric 启动失败（FreeTypeHintAgent 内嵌 ASM 与游戏 ASM 重复，Fabric 拒绝加载）"))
+                FeatureList.Add(New KeyValuePair(Of Integer, String)(11, "优化：26.x 正式版不再替换 lwjgl-freetype；官方 JSON 已使用 2.15.0 修复构建（26.1/26.1.2 为 3.4.1-mojang-2.15.0.3，26.3 起为 3.4.3-mojang-2.15.0）"))
+                FeatureList.Add(New KeyValuePair(Of Integer, String)(10, "优化：1.21.11 及更低版本继续兜底替换到 2.15.0 构建，并保留强制关闭字体 hinting 的运行时防护"))
+            End If
             If LastVersion < 420 Then 'Release 2.99.5.1
                 FeatureList.Add(New KeyValuePair(Of Integer, String)(9, "安全：lwjgl-freetype 兜底原生库统一到 Mojang FreeType 2.15.0 修复版（3.4.x 用 3.4.3-mojang-2.15.0，3.3.x 用 3.4.1-mojang-2.15.0.3）；检测到旧构建 3.4.3-mojang（2.14.3）时自动升级；保留强制关闭字体 hinting 的运行时防护"))
                 FeatureList.Add(New KeyValuePair(Of Integer, String)(8, "修复：更新后弹窗不显示更新内容"))

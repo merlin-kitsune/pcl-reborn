@@ -1147,8 +1147,10 @@ Retry:
                     Dim Json As JObject = Installer.GetEntry("install_profile.json").Open().ReadString().DeserializeJson()
                     Dim Json2 As JObject = Installer.GetEntry("version.json").Open().ReadString().DeserializeJson()
                     Json.Merge(Json2)
-                    '获取 Lib 下载信息
-                    Libs = McLibListGetWithJson(Json, True, CurrentMcFolder)
+                    '获取 Lib 下载信息；能解析原版版本时按 26.x 规则跳过兜底
+                    Dim InheritVersion As System.Version = Nothing
+                    System.Version.TryParse(Inherit, InheritVersion)
+                    Libs = McLibListGetWithJson(Json, True, CurrentMcFolder, InheritVersion)
                     '添加 Mappings 下载信息
                     If Json("data") IsNot Nothing AndAlso Json("data")("MOJMAPS") IsNot Nothing Then
                         '下载原版 Json 文件

@@ -297,6 +297,11 @@ paket-files/
 .idea/
 *.sln.iml
 
+# 本地验证与发布产物
+.ci-tmp/
+PCL2-Reborn-*.zip
+Plain Craft Launcher 2/Resources/Freetype26Probe.exe
+
 # CodeRush personal settings
 .cr/personal
 

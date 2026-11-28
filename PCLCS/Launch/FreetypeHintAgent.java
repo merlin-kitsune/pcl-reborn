@@ -1,83 +1,73 @@
 package pcl.freetype;
 
-import java.lang.instrument.ClassFileTransformer;
+import java.io.File;
+import java.io.InputStream;
 import java.lang.instrument.Instrumentation;
-import java.security.ProtectionDomain;
-
-import org.objectweb.asm.ClassReader;
-import org.objectweb.asm.ClassVisitor;
-import org.objectweb.asm.ClassWriter;
-import org.objectweb.asm.MethodVisitor;
-import org.objectweb.asm.Opcodes;
+import java.lang.reflect.InvocationTargetException;
+import java.net.URL;
+import java.net.URLClassLoader;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
+import java.security.CodeSource;
+import java.util.jar.JarEntry;
+import java.util.jar.JarFile;
 
 /**
- * Runtime patch for lwjgl-freetype: force FT_LOAD_NO_HINTING on every glyph load.
- * The vulnerable TrueType bytecode interpreter is never entered, so a malicious
- * resource-pack font cannot execute its own bytecode.
+ * Java agent entry point.
+ *
+ * <p>The ASM-based implementation is kept in an embedded jar and loaded by a
+ * child-first URLClassLoader. This keeps org.objectweb.asm off the application
+ * class path, so Fabric's duplicate-ASM check (LoaderUtil.verifyClasspath) does
+ * not reject the game when the agent is attached.</p>
  */
 public final class FreetypeHintAgent {
 
-    private static final String TARGET = "org/lwjgl/util/freetype/FreeType";
-    private static final int FT_LOAD_NO_HINTING = 2;
+    private static final String NESTED_JAR = "META-INF/freetype-asm.jar";
+    private static final String IMPL_CLASS = "pcl.freetype.AgentImpl";
 
     private FreetypeHintAgent() {
     }
 
     public static void premain(String agentArgs, Instrumentation instrumentation) {
-        instrumentation.addTransformer(new ClassFileTransformer() {
-            @Override
-            public byte[] transform(ClassLoader loader, String className, Class<?> classBeingRedefined,
-                                    ProtectionDomain protectionDomain, byte[] classfileBuffer) {
-                if (!TARGET.equals(className)) return null;
-                try {
-                    return patch(classfileBuffer);
-                } catch (Throwable t) {
-                    System.err.println("[PCL] FreeType hinting patch failed: " + t);
-                    t.printStackTrace();
-                    // 补丁失败时必须中止，不能静默放行未受保护的 FreeType
-                    Runtime.getRuntime().halt(1);
-                    return null;
+        try {
+            File nested = extractNestedJar();
+            URLClassLoader loader = new URLClassLoader(new URL[] { nested.toURI().toURL() }, null);
+            Class<?> impl = Class.forName(IMPL_CLASS, true, loader);
+            impl.getMethod("install", Instrumentation.class).invoke(null, instrumentation);
+        } catch (Throwable t) {
+            Throwable cause = t;
+            if (t instanceof InvocationTargetException && t.getCause() != null) cause = t.getCause();
+            System.err.println("[PCL] FreeType hinting patch failed: " + cause);
+            cause.printStackTrace();
+            // 补丁失败时必须中止，不能静默放行未受保护的 FreeType
+            Runtime.getRuntime().halt(1);
+        }
+    }
+
+    private static File extractNestedJar() throws Exception {
+        CodeSource codeSource = FreetypeHintAgent.class.getProtectionDomain().getCodeSource();
+        if (codeSource != null && codeSource.getLocation() != null) {
+            File self = new File(codeSource.getLocation().toURI());
+            if (self.isFile()) {
+                try (JarFile jar = new JarFile(self)) {
+                    JarEntry entry = jar.getJarEntry(NESTED_JAR);
+                    if (entry == null) throw new IllegalStateException("embedded " + NESTED_JAR + " not found");
+                    try (InputStream in = jar.getInputStream(entry)) {
+                        return copyToTemp(in);
+                    }
                 }
             }
-        });
-        System.out.println("[PCL] FreeType hinting guard active (FT_LOAD_NO_HINTING)");
-    }
-
-    public static byte[] patch(byte[] classfileBuffer) {
-        ClassReader reader = new ClassReader(classfileBuffer);
-        ClassWriter writer = new ClassWriter(reader, ClassWriter.COMPUTE_MAXS);
-        final int[] patched = { 0 };
-        ClassVisitor visitor = new ClassVisitor(Opcodes.ASM9, writer) {
-            @Override
-            public MethodVisitor visitMethod(int access, String name, String descriptor, String signature, String[] exceptions) {
-                MethodVisitor mv = super.visitMethod(access, name, descriptor, signature, exceptions);
-                final int flagLocal = flagLocal(name, descriptor);
-                if (flagLocal < 0) return mv;
-                return new MethodVisitor(Opcodes.ASM9, mv) {
-                    @Override
-                    public void visitCode() {
-                        super.visitCode();
-                        patched[0]++;
-                        mv.visitVarInsn(Opcodes.ILOAD, flagLocal);
-                        mv.visitInsn(Opcodes.ICONST_2);
-                        mv.visitInsn(Opcodes.IOR);
-                        mv.visitVarInsn(Opcodes.ISTORE, flagLocal);
-                    }
-                };
-            }
-        };
-        reader.accept(visitor, 0);
-        if (patched[0] != 4) {
-            throw new IllegalStateException("FreeType hinting guard found " + patched[0] + " of 4 expected load methods");
         }
-        return writer.toByteArray();
+        try (InputStream in = FreetypeHintAgent.class.getResourceAsStream("/" + NESTED_JAR)) {
+            if (in == null) throw new IllegalStateException("embedded " + NESTED_JAR + " not found");
+            return copyToTemp(in);
+        }
     }
 
-    private static int flagLocal(String name, String descriptor) {
-        if ("FT_Load_Glyph".equals(name) && "(Lorg/lwjgl/util/freetype/FT_Face;II)I".equals(descriptor)) return 2;
-        if ("FT_Load_Char".equals(name) && "(Lorg/lwjgl/util/freetype/FT_Face;JI)I".equals(descriptor)) return 3;
-        if ("nFT_Load_Glyph".equals(name) && "(JII)I".equals(descriptor)) return 3;
-        if ("nFT_Load_Char".equals(name) && "(JJI)I".equals(descriptor)) return 4;
-        return -1;
+    private static File copyToTemp(InputStream in) throws Exception {
+        File temp = File.createTempFile("pcl-freetype-asm-", ".jar");
+        temp.deleteOnExit();
+        Files.copy(in, temp.toPath(), StandardCopyOption.REPLACE_EXISTING);
+        return temp;
     }
 }
