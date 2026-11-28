@@ -1548,8 +1548,8 @@ OnLoaded:
     End Class
 
     ''' <summary>
-    ''' 将 1.20.5+ 以及 26.x 的 lwjgl-freetype 原生库统一为 Mojang 修复版构建。
-    ''' 只处理 native 条目，保留基础 Java Jar 与 IsNatives 标记；已带 Mojang 修复版构建的条目也会校验并保留。
+    ''' 按 lwjgl-freetype 条目自身版本，将其原生库统一为 Mojang 修复版构建。
+    ''' 只处理 native 条目，保留基础 Java Jar 与 IsNatives 标记；已带 Mojang 2.15.0 修复构建的条目也会校验并保留。
     ''' </summary>
     Private Function McLibFreetypePatch(Entry As McLibEntry, CustomMcFolder As String) As Boolean
         If Entry Is Nothing OrElse Entry.IsNatives OrElse String.IsNullOrEmpty(Entry.OriginalName) Then Return False
@@ -1581,47 +1581,36 @@ OnLoaded:
 
     ''' <summary>
     ''' 返回指定 lwjgl-freetype 版本与 classifier 应使用的修复版原生库版本；无需或无法替换时返回 Nothing。
-    ''' 3.3.x 替换到 3.4.1-mojang-2.15.0.3，3.4.x 替换到 3.4.3-mojang-2.15.0；两者都是 FreeType 2.15.0 构建。
-    ''' 旧构建 3.4.3-mojang（内嵌 FreeType 2.14.3）只作为输入并升级到 3.4.3-mojang-2.15.0。
+    ''' 已内嵌 FreeType 2.15.0 的构建保持自身；其余 3.3.x / 3.4.x（包括 26.x 早期快照和旧 3.4.3-mojang）
+    ''' 统一收敛到 2.15.0 构建：3.3.x 用 3.4.1-mojang-2.15.0.3，3.4.x 用 3.4.3-mojang-2.15.0。
     ''' 3.4.3 系列没有 Windows x86 包，32 位回退到 3.4.1-mojang-2.15.0.3。
     ''' </summary>
     Private Function McLibFreetypePatchedVersion(LibraryVersion As String, Classifier As String) As String
         If String.IsNullOrEmpty(LibraryVersion) Then Return Nothing
 
-        '统一收敛到 FreeType 2.15.0 构建；旧构建 3.4.3-mojang 单独升级
         Dim Target As String
-        Select Case LibraryVersion
-            Case "3.4.1-mojang-2.15.0.3", "3.4.3-mojang-2.15.0"
-                Target = LibraryVersion
-            Case "3.4.3-mojang"
+        If LibraryVersion.IndexOf("-mojang", StringComparison.OrdinalIgnoreCase) >= 0 AndAlso LibraryVersion.IndexOf("2.15.0", StringComparison.Ordinal) >= 0 Then
+            '已包含 FreeType 2.15.0 修复，仅按 classifier 校验是否有对应原生包
+            Target = LibraryVersion
+        Else
+            '按 freetype 自身主版本选择目标；不依赖 Minecraft 版本
+            Dim DashIndex = LibraryVersion.IndexOf("-"c)
+            Dim Numeric = If(DashIndex >= 0, LibraryVersion.Substring(0, DashIndex), LibraryVersion)
+            If Numeric.StartsWith("3.3.", StringComparison.Ordinal) Then
+                Target = "3.4.1-mojang-2.15.0.3"
+            ElseIf Numeric.StartsWith("3.4.", StringComparison.Ordinal) Then
                 Target = "3.4.3-mojang-2.15.0"
-            Case Else
-                If LibraryVersion.IndexOf("-mojang", StringComparison.OrdinalIgnoreCase) >= 0 Then Return Nothing
-                Dim DashIndex = LibraryVersion.IndexOf("-"c)
-                Dim Numeric = If(DashIndex >= 0, LibraryVersion.Substring(0, DashIndex), LibraryVersion)
-                If Numeric.StartsWith("3.3.", StringComparison.Ordinal) Then
-                    Target = "3.4.1-mojang-2.15.0.3"
-                ElseIf Numeric.StartsWith("3.4.", StringComparison.Ordinal) Then
-                    Target = "3.4.3-mojang-2.15.0"
-                Else
-                    Return Nothing
-                End If
-        End Select
+            Else
+                Return Nothing
+            End If
+        End If
 
         '3.4.3-mojang-2.15.0 没有 Windows x86 原生包，32 位 Windows 回退到 3.4.1-mojang-2.15.0.3
-        If Classifier = "natives-windows-x86" AndAlso McLibFreetypeNativeGet(Target, Classifier) Is Nothing Then
-            Return "3.4.1-mojang-2.15.0.3"
+        If McLibFreetypeNativeGet(Target, Classifier) Is Nothing Then
+            If Classifier = "natives-windows-x86" Then Return "3.4.1-mojang-2.15.0.3"
+            Return Nothing
         End If
         Return Target
-    End Function
-
-    ''' <summary>
-    ''' 判断是否需要用 Mojang 修复版兜底替换 lwjgl-freetype 原生库。
-    ''' 26.x 官方 Json 已使用 3.4.3-mojang-2.15.0 构建，不再替换；1.21.11 及更低版本继续替换。
-    ''' 无法确定版本（9999.0.0）时按旧版本处理，避免漏掉兜底。
-    ''' </summary>
-    Private Function McLibFreetypeFallbackNeeded(MinecraftVersion As Version) As Boolean
-        Return MinecraftVersion Is Nothing OrElse MinecraftVersion.Major >= 1000 OrElse MinecraftVersion.Major < 26
     End Function
 
     ''' <summary>
@@ -1710,7 +1699,7 @@ OnLoaded:
 
         '获取当前支持库列表
         Logger.Info($"获取支持库列表：{Instance.Name}")
-        Dim Result = McLibListGetWithJson(Instance.JsonObject, MinecraftVersion:=Instance.Version.Vanilla)
+        Dim Result = McLibListGetWithJson(Instance.JsonObject)
 
         '需要添加原版 Jar
         If IncludeMainJar Then
@@ -1758,7 +1747,7 @@ OnLoaded:
     ''' <summary>
     ''' 获取 Minecraft 某一版本忽视继承的支持库列表，即结果中没有继承项。
     ''' </summary>
-    Public Function McLibListGetWithJson(JsonObject As JObject, Optional KeepSameNameDifferentVersionResult As Boolean = False, Optional CustomMcFolder As String = Nothing, Optional MinecraftVersion As Version = Nothing) As List(Of McLibEntry)
+    Public Function McLibListGetWithJson(JsonObject As JObject, Optional KeepSameNameDifferentVersionResult As Boolean = False, Optional CustomMcFolder As String = Nothing) As List(Of McLibEntry)
         CustomMcFolder = If(CustomMcFolder, McFolderSelected)
 
         '转换为 LibToken
@@ -1837,12 +1826,10 @@ OnLoaded:
 
         Next
 
-        '1.21.11 及更早版本使用 Mojang 修复版兜底；26.x 官方 Json 已使用修复版，不再替换
-        If McLibFreetypeFallbackNeeded(MinecraftVersion) Then
-            For Each LibEntry As McLibEntry In BasicArray
-                McLibFreetypePatch(LibEntry, CustomMcFolder)
-            Next
-        End If
+        '逐条按 lwjgl-freetype 自身版本判断：已修复构建保持，旧构建替换；不按 Minecraft 大版本跳过
+        For Each LibEntry As McLibEntry In BasicArray
+            McLibFreetypePatch(LibEntry, CustomMcFolder)
+        Next
 
         '去重
         Dim ResultArray As New Dictionary(Of String, McLibEntry)

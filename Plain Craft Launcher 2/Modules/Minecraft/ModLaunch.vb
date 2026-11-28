@@ -1654,7 +1654,8 @@ NextInstance:
     Private Function McLaunchIsFreetypePatched(Name As String) As Boolean
         Return Name IsNot Nothing AndAlso
                Name.StartsWith("org.lwjgl:lwjgl-freetype:", StringComparison.Ordinal) AndAlso
-               Name.IndexOf("-mojang", StringComparison.Ordinal) >= 0
+               Name.IndexOf("-mojang", StringComparison.Ordinal) >= 0 AndAlso
+               Name.IndexOf("2.15.0", StringComparison.Ordinal) >= 0
     End Function
 
     Private Sub McLaunchNatives(Loader As LoaderTask(Of Integer, Integer))
