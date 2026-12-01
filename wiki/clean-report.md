@@ -1,4 +1,4 @@
-# wiki_clean 报告（2026-11-30）
+# wiki_clean 报告（2026-12-01）
 
 raw=33176 kept=27763 no_link=5413 links_dropped=1037 cf_unverified=5572 dup_lost=45 final=27718
 
