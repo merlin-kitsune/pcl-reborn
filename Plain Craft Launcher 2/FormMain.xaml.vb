@@ -11,6 +11,9 @@ Public Class FormMain
         Dim FeatureList As New List(Of KeyValuePair(Of Integer, String))
         '统计更新日志条目
         If BuildType = BuildTypes.Release Then
+            If LastVersion < 422 Then 'Release 2.99.5.3
+                FeatureList.Add(New KeyValuePair(Of Integer, String)(13, "修复：无法读取同目录原版 PCL 的微软账号登录信息；首次启动时从原版注册表只读导入账号与缓存"))
+            End If
             If LastVersion < 421 Then 'Release 2.99.5.2
                 FeatureList.Add(New KeyValuePair(Of Integer, String)(12, "修复：26.3 Fabric 启动失败（FreeTypeHintAgent 内嵌 ASM 与游戏 ASM 重复，Fabric 拒绝加载）"))
                 FeatureList.Add(New KeyValuePair(Of Integer, String)(11, "优化：lwjgl-freetype 兜底改为按原生库自身版本判断；已使用 2.15.0 修复构建的条目保持，3.3.x/3.4.x 旧版（含 26.x 早期快照）继续替换"))
@@ -298,6 +301,8 @@ Public Class FormMain
         ApplicationStartTick = GetTimeMs()
         '窗体参数初始化
         FrmMain = Me
+        '只读导入同目录原版 PCL 的微软登录信息（仅首次运行，不修改原版注册表）
+        Settings.TryImportLegacyLogin()
         FrmLaunchLeft = New PageLaunchLeft
         FrmLaunchRight = New PageLaunchRight
         '版本号改变
