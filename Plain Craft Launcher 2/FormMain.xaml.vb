@@ -11,7 +11,7 @@ Public Class FormMain
         Dim FeatureList As New List(Of KeyValuePair(Of Integer, String))
         '统计更新日志条目
         If BuildType = BuildTypes.Release Then
-            If LastVersion < 422 Then 'Release 2.99.5.3
+            If LastVersion < 423 Then 'Release 2.99.6.0
                 FeatureList.Add(New KeyValuePair(Of Integer, String)(13, "修复：无法读取同目录原版 PCL 的微软账号登录信息；首次启动时从原版注册表只读导入账号与缓存"))
             End If
             If LastVersion < 421 Then 'Release 2.99.5.2
