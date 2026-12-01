@@ -29,6 +29,9 @@ Public Class Settings
         New Setting("SystemHighestSavedBetaVersionReg", 0, Source:=Sources.Registry, Encrypted:=True),
         New Setting("SystemHighestBetaVersionReg", 0, Source:=Sources.Registry, Encrypted:=True),
         New Setting("SystemHighestAlphaVersionReg", 0, Source:=Sources.Registry, Encrypted:=True),
+        New Setting("SystemLastVersionReborn", 0, Source:=Sources.Registry, Encrypted:=True),
+        New Setting("SystemHighestBetaVersionReborn", 0, Source:=Sources.Registry, Encrypted:=True),
+        New Setting("SystemHighestAlphaVersionReborn", 0, Source:=Sources.Registry, Encrypted:=True),
         New Setting("SystemHelpVersion", 0, Source:=Sources.Registry),
         New Setting("SystemDebugMode", False, Source:=Sources.Registry, OnChanged:=Sub() Logger.Instance.MinLevel = If(ModeDebug, LogLevel.Trace, LogLevel.Info)),
         New Setting("SystemDebugAnim", 9, Source:=Sources.Registry),
@@ -424,7 +427,7 @@ Public Class Settings
     ''' <summary>
     ''' 使用 DES 对称加密算法加密字符串。
     ''' </summary>
-    Private Shared Function DesEncrypt(sourceString As String, Optional key As String = Nothing) As String
+    Friend Shared Function DesEncrypt(sourceString As String, Optional key As String = Nothing) As String
         key = If(key Is Nothing, "@;$ Abv2", key.GetStableHashCode().ToString().EnsureLength("X"c, 8).Substring(0, 8))
         Dim btKey As Byte() = Encoding.UTF8.GetBytes(key)
         Using des As New DESCryptoServiceProvider()
@@ -442,7 +445,7 @@ Public Class Settings
     ''' <summary>
     ''' 使用 DES 对称加密算法解密字符串。
     ''' </summary>
-    Private Shared Function DesDecrypt(encryptedString As String, Optional key As String = Nothing) As String
+    Friend Shared Function DesDecrypt(encryptedString As String, Optional key As String = Nothing) As String
         key = If(key Is Nothing, "@;$ Abv2", key.GetStableHashCode().ToString().EnsureLength("X"c, 8).Substring(0, 8))
         Dim btKey As Byte() = Encoding.UTF8.GetBytes(key)
         Using des As New DESCryptoServiceProvider()
@@ -459,217 +462,36 @@ Public Class Settings
 
 #End Region
 
-#Region "原版登录信息导入"
 
-    Private Const LegacyRegFolder As String = "HKEY_CURRENT_USER\Software\PCL"
-    Private Const LegacyLoginImportMarker As String = "LoginMsImportedFromPCL"
+#Region "旧版 Reborn 设置迁移"
 
     ''' <summary>
-    ''' 尝试从同机的原版 PCL 注册表只读导入微软登录信息。
-    ''' 原版使用真实机器识别码加密，Reborn 使用固定识别码，因此必须先按原版规则解密，再用 Reborn 的规则重新保存。
+    ''' 首次启动时把旧版 Reborn 的 PCLDebug 设置迁移到与原版 PCL 共用的 PCL 注册表。
+    ''' 迁移成功后删除旧键；失败时保留旧键，下次启动重试。
     ''' </summary>
-    Friend Shared Function TryImportLegacyLogin() As Boolean
+    Friend Shared Function MigrateLegacyRebornSettings() As Boolean
+        Return MigrateLegacyRebornSettings("HKEY_CURRENT_USER\Software\PCLDebug", $"HKEY_CURRENT_USER\Software\{RegFolder}", Identify)
+    End Function
+
+    Friend Shared Function MigrateLegacyRebornSettings(sourcePath As String, destPath As String, identify As String) As Boolean
         Try
-            Dim RebornFolder As String = $"HKEY_CURRENT_USER\Software\{RegFolder}"
-            If RegistryUtils.Has(RebornFolder, LegacyLoginImportMarker) Then Return False
-
-            Dim LegacyIdentify As String = GetLegacyIdentify()
-            If String.IsNullOrEmpty(LegacyIdentify) Then Return False
-
-            Dim LegacyLoginJsonText As String = TryReadLegacyEncrypted("LoginMsJson", LegacyIdentify)
-            If String.IsNullOrEmpty(LegacyLoginJsonText) Then Return False
-
-            Dim LegacyLoginJson As JObject
-            Try
-                LegacyLoginJson = JObject.Parse(LegacyLoginJsonText)
-            Catch ex As Exception
-                Logger.Warn(ex, "读取原版 PCL 微软登录信息失败：LoginMsJson 不是有效的 JSON")
-                Return False
-            End Try
-            If LegacyLoginJson.Count = 0 Then Return False
-
-            Dim RebornLoginJson As JObject
-            Try
-                RebornLoginJson = JObject.Parse([Get](Of String)("LoginMsJson"))
-            Catch ex As Exception
-                Logger.Warn(ex, "读取 Reborn 微软登录信息失败，将按空列表处理")
-                RebornLoginJson = New JObject()
-            End Try
-
-            Dim RebornWasEmpty As Boolean = RebornLoginJson.Count = 0
-            Dim Added As Integer = 0
-            For Each Pair As KeyValuePair(Of String, JToken) In LegacyLoginJson
-                If Pair.Value.Type <> JTokenType.String Then Continue For
-                If RebornLoginJson.Property(Pair.Key) IsNot Nothing Then Continue For
-                RebornLoginJson(Pair.Key) = Pair.Value.DeepClone()
-                Added += 1
-            Next
-            If Added > 0 Then [Set]("LoginMsJson", RebornLoginJson.ToString(Newtonsoft.Json.Formatting.None))
-
-            ' 只有 Reborn 本来没有任何账号和缓存时，才把原版当前选中的账号缓存带过来，避免覆盖用户后来在 Reborn 里的选择。
-            Dim ImportedCache As Boolean = False
-            Dim ImportedRefresh As String = Nothing
-            Dim ImportedAccess As String = Nothing
-            Dim ImportedProfileJson As String = Nothing
-            Dim ImportedUuid As String = Nothing
-            Dim ImportedName As String = Nothing
-            Dim ImportedExpires As Long = 0
-            Dim HasOldRebornCache As Boolean = HasSaved("CacheMsOAuthRefresh") OrElse HasSaved("CacheMsName")
-            Dim HasRebornCacheV2 As Boolean = HasSaved("CacheMsV2OAuthRefresh") OrElse HasSaved("CacheMsV2Name")
-            If RebornWasEmpty AndAlso Not HasOldRebornCache AndAlso Not HasRebornCacheV2 Then
-                ImportedRefresh = TryReadLegacyEncrypted("CacheMsV2OAuthRefresh", LegacyIdentify)
-                ImportedName = TryReadLegacyEncrypted("CacheMsV2Name", LegacyIdentify)
-                ImportedAccess = TryReadLegacyEncrypted("CacheMsV2Access", LegacyIdentify)
-                ImportedProfileJson = TryReadLegacyEncrypted("CacheMsV2ProfileJson", LegacyIdentify)
-                ImportedUuid = TryReadLegacyEncrypted("CacheMsV2Uuid", LegacyIdentify)
-                Dim ExpiresText As String = TryReadLegacyEncrypted("CacheMsV2Expires", LegacyIdentify)
-                Long.TryParse(ExpiresText, ImportedExpires)
-                ' 缓存字段必须完整；缺一项就整块跳过，避免写入半残缓存后又被标记为已迁移。
-                If Not String.IsNullOrEmpty(ImportedRefresh) AndAlso
-                   Not String.IsNullOrEmpty(ImportedName) AndAlso
-                   Not String.IsNullOrEmpty(ImportedAccess) AndAlso
-                   Not String.IsNullOrEmpty(ImportedProfileJson) AndAlso
-                   Not String.IsNullOrEmpty(ImportedUuid) AndAlso
-                   ImportedExpires > 0 Then
-                    [Set]("CacheMsV2OAuthRefresh", ImportedRefresh)
-                    [Set]("CacheMsV2Access", ImportedAccess)
-                    [Set]("CacheMsV2ProfileJson", ImportedProfileJson)
-                    [Set]("CacheMsV2Uuid", ImportedUuid)
-                    [Set]("CacheMsV2Name", ImportedName)
-                    [Set]("CacheMsV2Expires", ImportedExpires)
-                    ImportedCache = True
-                End If
-            End If
-
-            ' 逐一回读注册表，确认 Set 没有静默失败；只有账号和缓存全部落盘才写一次性标记。
-            Dim SavedLoginJson As JObject = Nothing
-            Try
-                Dim SavedLoginJsonText As String = TryReadRebornEncrypted("LoginMsJson")
-                If Not String.IsNullOrEmpty(SavedLoginJsonText) Then SavedLoginJson = JObject.Parse(SavedLoginJsonText)
-            Catch ex As Exception
-                Logger.Warn(ex, "回读 Reborn 微软登录信息失败")
-            End Try
-            If SavedLoginJson Is Nothing OrElse SavedLoginJson.Count <> RebornLoginJson.Count Then
-                Logger.Warn("导入原版 PCL 微软登录信息后回读校验失败，导入未完成，下次启动重试")
-                Return False
-            End If
-            For Each Pair As KeyValuePair(Of String, JToken) In RebornLoginJson
-                Dim SavedToken As JToken = SavedLoginJson(Pair.Key)
-                If SavedToken Is Nothing OrElse Not JToken.DeepEquals(SavedToken, Pair.Value) Then
-                    Logger.Warn("导入原版 PCL 微软登录信息后回读校验失败，导入未完成，下次启动重试")
-                    Return False
-                End If
-            Next
-
-            If ImportedCache Then
-                If Not VerifyRebornEncrypted("CacheMsV2OAuthRefresh", ImportedRefresh) OrElse
-                   Not VerifyRebornEncrypted("CacheMsV2Access", ImportedAccess) OrElse
-                   Not VerifyRebornEncrypted("CacheMsV2ProfileJson", ImportedProfileJson) OrElse
-                   Not VerifyRebornEncrypted("CacheMsV2Uuid", ImportedUuid) OrElse
-                   Not VerifyRebornEncrypted("CacheMsV2Name", ImportedName) OrElse
-                   Not VerifyRebornEncrypted("CacheMsV2Expires", ImportedExpires.ToString()) Then
-                    Logger.Warn("导入原版 PCL 登录缓存后回读校验失败，导入未完成，下次启动重试")
-                    Return False
-                End If
-                [Set]("CacheMsV2Migrated", True)
-                Dim Migrated As Object = RegistryUtils.TryRead(RebornFolder, "CacheMsV2Migrated", Nothing)
-                If Migrated Is Nothing OrElse Not Convert.ToBoolean(Migrated) Then
-                    Logger.Warn("导入原版 PCL 登录缓存后无法写入迁移标记，导入未完成，下次启动重试")
-                    Return False
-                End If
-            End If
-
-            Dim ImportedLoginType As Integer = -1
-            If Not HasSaved("LoginType") Then
-                Dim LegacyLoginType As Object = RegistryUtils.TryRead(LegacyRegFolder, "LoginType", Nothing)
-                Dim ParsedLoginType As Integer
-                If LegacyLoginType IsNot Nothing AndAlso
-                   Integer.TryParse(Convert.ToString(LegacyLoginType), ParsedLoginType) AndAlso
-                   [Enum].IsDefined(GetType(McLoginType), ParsedLoginType) Then
-                    [Set]("LoginType", CType(ParsedLoginType, McLoginType))
-                    ImportedLoginType = ParsedLoginType
-                End If
-            End If
-            If ImportedLoginType >= 0 Then
-                Dim SavedLoginType As McLoginType = [Get](Of McLoginType)("LoginType")
-                If CInt(SavedLoginType) <> ImportedLoginType Then
-                    Logger.Warn("导入原版 PCL 登录方式后校验失败，导入未完成，下次启动重试")
-                    Return False
-                End If
-                ' 默认值不会写入注册表，只需确认有效值；非默认值必须再读一次注册表，避免 Set 只更新缓存、实际写入失败。
-                If ImportedLoginType <> CInt(McLoginType.Legacy) Then
-                    Dim StoredLoginType As Object = RegistryUtils.TryRead(RebornFolder, "LoginType", Nothing)
-                    Dim StoredLoginTypeText As String = If(StoredLoginType Is Nothing, "", Convert.ToString(StoredLoginType))
-                    Dim ParsedStoredLoginType As McLoginType
-                    If Not [Enum].TryParse(Of McLoginType)(StoredLoginTypeText, ParsedStoredLoginType) OrElse CInt(ParsedStoredLoginType) <> ImportedLoginType Then
-                        Logger.Warn("导入原版 PCL 登录方式后回读校验失败，导入未完成，下次启动重试")
-                        Return False
-                    End If
-                End If
-            End If
-
-            ' 即使本次没有新增（原版账号已全部存在），也写入标记：导入只做一次，避免之后反复覆盖用户在 Reborn 的选择。
-            RegistryUtils.Write(RebornFolder, LegacyLoginImportMarker, "True")
-            If Added > 0 OrElse ImportedCache Then
-                Logger.Info($"已从原版 PCL 导入微软登录信息：新增 {Added} 个账号" & If(ImportedCache, "，并恢复当前账号缓存", ""))
-            Else
-                Logger.Info("原版 PCL 微软登录信息已存在，无需重复导入")
-            End If
-            Return True
+            Return ModSettingsMigration.Migrate(sourcePath, destPath, identify)
         Catch ex As Exception
-            Logger.Warn(ex, "从原版 PCL 导入微软登录信息失败")
+            Logger.Warn(ex, "迁移旧版 Reborn 设置失败，保留 PCLDebug 以便下次启动重试")
             Return False
+        Finally
+            ClearRegistryCaches()
         End Try
     End Function
 
     ''' <summary>
-    ''' 按原版 PCL 的规则，从本机注册表计算真实识别码。
-    ''' 原版注册表中的 Identify 只是种子，不能直接当作 DES 密钥。
+    ''' 清空所有设置的读取缓存，让后续 Get 重新从迁移后的注册表读取。
     ''' </summary>
-    Private Shared Function GetLegacyIdentify() As String
-        Dim LastConfig As String = Convert.ToString(RegistryUtils.TryRead("HKEY_LOCAL_MACHINE\SYSTEM\HardwareConfig", "LastConfig", "")).
-            ToUpperInvariant().Trim("{"c, "}"c)
-        Dim Seed As String = Convert.ToString(RegistryUtils.TryRead(LegacyRegFolder, "Identify", ""))
-        If Seed.Length < 3 Then Return ""
-        Dim Text3 As String = (LastConfig & Seed).GetStableHashCode().ToString("X").EnsureLength("7"c, 16)
-        Return Text3.Substring(4, 4) & "-" & Text3.Substring(12, 4) & "-" & Text3.Substring(0, 4) & "-" & Text3.Substring(8, 4)
-    End Function
-
-    ''' <summary>
-    ''' 只读并解密原版 PCL 的某个加密设置；不存在或解密失败时返回 Nothing。
-    ''' </summary>
-    Private Shared Function TryReadLegacyEncrypted(Name As String, LegacyIdentify As String) As String
-        Dim Encrypted As Object = RegistryUtils.TryRead(LegacyRegFolder, Name, Nothing)
-        If Encrypted Is Nothing Then Return Nothing
-        Dim EncryptedText As String = TryCast(Encrypted, String)
-        If String.IsNullOrEmpty(EncryptedText) Then Return Nothing
-        Try
-            Return DesDecrypt(EncryptedText, "PCL" & LegacyIdentify)
-        Catch ex As Exception
-            Logger.Warn(ex, $"解密原版 PCL 设置失败：{Name}")
-            Return Nothing
-        End Try
-    End Function
-
-    ''' <summary>
-    ''' 只读回读 Reborn 自己写入的加密设置，用于确认 Set 是否真正落盘。
-    ''' </summary>
-    Private Shared Function TryReadRebornEncrypted(Name As String) As String
-        Dim Encrypted As Object = RegistryUtils.TryRead($"HKEY_CURRENT_USER\Software\{RegFolder}", Name, Nothing)
-        Dim EncryptedText As String = TryCast(Encrypted, String)
-        If String.IsNullOrEmpty(EncryptedText) Then Return Nothing
-        Try
-            Return DesDecrypt(EncryptedText, "PCL" & Identify)
-        Catch ex As Exception
-            Logger.Warn(ex, $"回读 Reborn 设置失败：{Name}")
-            Return Nothing
-        End Try
-    End Function
-
-    Private Shared Function VerifyRebornEncrypted(Name As String, Expected As String) As Boolean
-        Dim Actual As String = TryReadRebornEncrypted(Name)
-        Return Actual IsNot Nothing AndAlso Actual = Expected
-    End Function
+    Friend Shared Sub ClearRegistryCaches()
+        For Each Entry As Setting In Entries.Values
+            Entry.ValueCache.Clear()
+        Next
+    End Sub
 
 #End Region
 

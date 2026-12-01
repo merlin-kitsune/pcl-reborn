@@ -12,7 +12,7 @@ Public Class FormMain
         '统计更新日志条目
         If BuildType = BuildTypes.Release Then
             If LastVersion < 423 Then 'Release 2.99.6.0
-                FeatureList.Add(New KeyValuePair(Of Integer, String)(13, "修复：无法读取同目录原版 PCL 的微软账号登录信息；首次启动时从原版注册表只读导入账号与缓存"))
+                FeatureList.Add(New KeyValuePair(Of Integer, String)(13, "修复：PCL-Reborn配置存储方式与原版PCL不一致，导致信息无法共享。现已修复。"))
             End If
             If LastVersion < 421 Then 'Release 2.99.5.2
                 FeatureList.Add(New KeyValuePair(Of Integer, String)(12, "修复：26.3 Fabric 启动失败（FreeTypeHintAgent 内嵌 ASM 与游戏 ASM 重复，Fabric 拒绝加载）"))
@@ -301,12 +301,12 @@ Public Class FormMain
         ApplicationStartTick = GetTimeMs()
         '窗体参数初始化
         FrmMain = Me
-        '只读导入同目录原版 PCL 的微软登录信息（仅首次运行，不修改原版注册表）
-        Settings.TryImportLegacyLogin()
+        '首次启动把旧 PCLDebug 迁移到 PCL，成功后删除旧键
+        Settings.MigrateLegacyRebornSettings()
         FrmLaunchLeft = New PageLaunchLeft
         FrmLaunchRight = New PageLaunchRight
         '版本号改变
-        Dim LastVersion As Integer = Settings.Get(Of Integer)("SystemLastVersionReg")
+        Dim LastVersion As Integer = GetRebornLastVersion()
         If LastVersion < VersionCode Then
             '触发升级
             UpgradeSub(LastVersion)
@@ -488,13 +488,30 @@ Public Class FormMain
             '本地修改：主题默认全部解锁，不再弹出解锁提示
         End If
     End Sub
+    ''' <summary>
+    ''' 读取 Reborn 自己的上次版本号；首次使用时从原共享键继承一次，缺失则按当前版本初始化，
+    ''' 避免与原版 PCL 的版本记账互相覆盖。
+    ''' </summary>
+    Private Function GetRebornLastVersion() As Integer
+        If Settings.HasSaved("SystemLastVersionReborn") Then Return Settings.Get(Of Integer)("SystemLastVersionReborn")
+        Dim legacy As Integer = Settings.Get(Of Integer)("SystemLastVersionReg")
+        If legacy <= 0 Then legacy = VersionCode
+        Settings.Set("SystemLastVersionReborn", legacy)
+        Return legacy
+    End Function
     '升级与降级事件
     Private Sub UpgradeSub(LastVersionCode As Integer)
         Logger.Info($"版本号从 {LastVersionCode} 升高到 {VersionCode}")
-        Settings.Set("SystemLastVersionReg", VersionCode)
+        Settings.Set("SystemLastVersionReborn", VersionCode)
         '检查有记录的最高版本号
         Dim HighestVersionCode As Integer
-        Const SettingKey = If(BuildType = BuildTypes.Snapshot, "SystemHighestAlphaVersionReg", "SystemHighestBetaVersionReg")
+        Dim SettingKey As String = If(BuildType = BuildTypes.Snapshot, "SystemHighestAlphaVersionReborn", "SystemHighestBetaVersionReborn")
+        If Not Settings.HasSaved(SettingKey) Then
+            Dim LegacySettingKey As String = If(BuildType = BuildTypes.Snapshot, "SystemHighestAlphaVersionReg", "SystemHighestBetaVersionReg")
+            Dim LegacyHighestVersionCode As Integer = Settings.Get(Of Integer)(LegacySettingKey)
+            If LegacyHighestVersionCode <= 0 Then LegacyHighestVersionCode = VersionCode
+            Settings.Set(SettingKey, LegacyHighestVersionCode)
+        End If
         HighestVersionCode = Settings.Get(Of Integer)(SettingKey)
         If HighestVersionCode < VersionCode Then
             Settings.Set(SettingKey, VersionCode)
@@ -552,7 +569,7 @@ Public Class FormMain
     End Sub
     Private Sub DowngradeSub(LastVersionCode As Integer)
         Logger.Info($"版本号从 {LastVersionCode} 降低到 {VersionCode}")
-        Settings.Set("SystemLastVersionReg", VersionCode)
+        Settings.Set("SystemLastVersionReborn", VersionCode)
     End Sub
 
 #End Region

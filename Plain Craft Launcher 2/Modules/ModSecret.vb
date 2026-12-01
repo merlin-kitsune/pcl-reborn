@@ -9,8 +9,8 @@ Friend Module ModSecret
 
     '标注 PCL 的不同分支，仅用于替换标记
     Public Const VersionBranchMain As String = "OpenSource"
-    '在开源版的注册表与常规版的注册表隔离，以防数据冲突
-    Public Const RegFolder As String = "PCLDebug"
+    '与原版 PCL 共用注册表，以便读取同一份设置与微软登录信息
+    Public Const RegFolder As String = "PCL"
     '用于微软登录的 ClientId
     '本地修改：从官方发行版二进制中提取（device code 流程里硬编码的 client_id）
     Public OAuthClientId As String = If(Environment.GetEnvironmentVariable("PCL_MS_CLIENT_ID"), "fe72edc2-3a6f-4280-90e8-e2beb64ce7e1")
@@ -559,7 +559,34 @@ Friend Module ModSecret
     ''' 获取设备识别码。
     ''' </summary>
     Friend Function GetIdentify() As String
-        Return "0000-0000-0000-0000"
+        Try
+            If ModBase.ApplicationStartTick < 1 Then Return "0000-0000-0000-0000"
+
+            Dim lastConfig As String
+            Try
+                lastConfig = RegistryUtils.TryRead("HKEY_LOCAL_MACHINE\SYSTEM\HardwareConfig", "LastConfig", "Unknown").ToString().ToUpperInvariant().Trim("{"c, "}"c)
+            Catch ex As Exception
+                Logger.Warn(ex, "获取主板标识码失败")
+                lastConfig = "Unknown"
+            End Try
+
+            Dim seed As String
+            Try
+                seed = Settings.Get(Of String)("Identify")
+            Catch ex As Exception
+                seed = ""
+            End Try
+            If seed.Length < 3 Then
+                seed = ModBase.GetTimeMs().ToString() & My.Computer.Info.AvailablePhysicalMemory.ToString()
+                Settings.Set("Identify", seed)
+            End If
+
+            Dim hash As String = (lastConfig & seed).GetStableHashCode().ToString("X").EnsureLength("7"c, 16)
+            Return hash.Substring(4, 4) & "-" & hash.Substring(12, 4) & "-" & hash.Substring(0, 4) & "-" & hash.Substring(8, 4)
+        Catch ex As Exception
+            Logger.Error(ex, "PCL 无法获取设备识别码，这可能会导致部分设置无法正常存储。" & vbCrLf & vbCrLf & "详细的错误信息")
+            Return "0000-0000-0000-0000"
+        End Try
     End Function
 
 #End Region
