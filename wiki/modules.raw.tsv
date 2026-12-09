@@ -33233,6 +33233,7 @@
 33494	thaumaturge-casters-gauntlet		Thaumaturge Caster's Gauntlet
 33495	origins-integration		Origins: Integration
 33496	origins-furs-neoforge		Origins Furs (NeoForge)
+33498	enchantfusion		融合附魔 (EnchantFusion)
 33499	epic-fight-mod		史诗战斗：对马武艺 (Epic Fight - Sakai storm moveset)
 33505	debt-inventory		债务不掉落 (Debt Inventory)
 33507		puncher-rift	Puncher (Rift)
@@ -33246,6 +33247,7 @@
 33517	personalplane		PersonalPlane
 33518	dochi-s-npc-core		Dochi`s NPC Core
 33519	iss-creativetab-optimize		PhiT的铁魔法创造物品栏优化 (PhiT's ISS CreativeTab Optimize)
+33520	the-fatality		Fatality
 33521	simulation-town		模拟小镇 (Simulation Town)
 33523	spartan-weapons-unofficial		斯巴达的武器 [非官方版] (Spartan Weapons [Unofficial])
 33527	crabbers-delight-fabric		Crabber's Delight (Fabric)
@@ -33288,6 +33290,7 @@
 33584	immersive-engineering-automatic-electrode		电弧炉电极端口 (Arc Furnace Electrode Port)
 33587	stashroute		聚合仓储 (StashRoute)
 33588	travelers-lantern		Traveler's Lantern
+33590	samidare		五月雨 (Samidare)
 33593	black-book-category-pagination		巫法黑书翻页 (Black Book Category Pagination)
 33594	beadcraft	beadcraft	豆绘工坊 (Beadcraft)
 33596	patchouli-everywhere		Patchouli Everywhere
@@ -33311,6 +33314,7 @@
 33621	tacz-tactical-laser		TACZ：战术镭射
 33623	bow-crossbow-reshaped		弓与弩：重塑
 33630	even-mo-bends		Even Mo' Bends
+33631	shingeki-no-craft-attack-on-titan		Shingeki no Craft | Attack on Titan
 33632	mega-cells-advanced-bulk-storage		高级大宗存储 (MEGA Cells: Advanced Bulk Storage)
 33633	diorama-maps	diorama-maps	Diorama Maps
 33634		item-despawn-sound	物品消失提示 (Item Despawn Sound & Subtitle)
@@ -33319,3 +33323,48 @@
 33638	slashblade-sakura		拔刀剑：绯樱朝露切 (SlashBlade Sakura)
 33639	dimensional-tears	dimensional-tears	Dimensional Tears
 33640	integrated-inventory-pets	integrated-inventory-pets	Integrated Inventory Pets
+33641	mineral-detector		矿物探测器 (Mineral_detector)
+33642	odventure-extras		OT拓展 (OdvenTure-Extras)
+33643	odventure-core-reborn		OdvenTure Core Reborn
+33645	delirium-physics	delirium-physics-in-minecraft	谵妄布娃娃 (Delirium Physics)
+33646	armedmobs		武装暴徒 (Armedmobs)
+33647	dyson-cube-project-unofficial-1-7-10-backport		Dyson Cube Project — Unofficial
+33648	flux-networks-unofficial-1-7-10-backport		Flux Networks — Unofficial
+33649	titanium-unofficial-1-7-10-backport		Titanium — Unofficial
+33650	middle-earth-kinship	middle-earth-kinship	中洲往来 (Middle-earth Kinship)
+33651	zhuzhu-autochess		中洲自走棋
+33653	minevegas-casino		MineVegas Casino
+33654	gensokyo-legacy-futo		东方幻想绮谈：布都 (Gensokyo Legacy: Futo)
+33655	alecexpansion		AlecExpansion
+33656	simple-rick-and-morty		Simple Rick and Morty
+33657	sdkfz2		战车终末旅行
+33658	scaletooltips		纳边 (ScaleTooltips)
+33659	angel-avatar		天使化身 (Angel Avatar)
+33660	thaumic-fracture		Thaumic Fracture
+33663		neoprotect	NeoProtect
+33666	projecte-integration-extensio		ProjectE Integration : Extensio
+33668	ricks-pocket-dimensions		Rick's Pocket Dimensions
+33669	specialised-cells-reforged	specialised-cells-reforged	Specialised Cells Reforged
+33670	helikens-mechs		Helikens Mechs
+33671		cpt-core-library	CPT 核心库 (CPT Core Library)
+33672	tacz-bastion-blast		TACZ：壁垒与爆破 (TACZ: Bastion & Blast)
+33675	flak-fog-lead-and-kalashnikovs-guns		Fog Lead and Kalashnikovs Guns
+33676	absolute-kinematics		Absolute Kinematics
+33677		invstat	打开物品栏统计
+33679	graviflyfix		Gravitation Suite Patcher: Reforged
+33680	mobjar		生物罐 (Mob Jar)
+33681	irons-spells-blood-manipulation-addon		Irons-Spells-Blood-Manipulation-Addon
+33682	moria-depths		Moria Depths
+33684	the-nethermaw		The Nethermaw
+33685	longarms		信手拈来 (Longarms)
+33686	tlm-maid-command	touhou-little-maid	车万女仆：指哪打哪 (TLM: Maid Command)
+33688	pocket-door		Pocket Door
+33689	meet-your-fight-irons-spells-expansion		迎战铁魔法联动（铁魔法扩展） (Meet Your Fight: Iron's Spells Expansion)
+33690	luciora		Luciora
+33691	ad-astra-starrail		Ad astra：星穹铁道
+33692	the-fourth-calamitys-armament		第四天灾武器库 (The Fourth Calamity's Armament)
+33693	froggydude-mod		Froggydude PLUS
+33695	visual-attribute-editor		可视化属性编辑器 (Visual Attribute Editor)
+33696	heightfix		高度修正 (HeightFix)
+33697	extended-galaxy		扩展星系 (Expanding Galaxy)
+33700	catalyst-astrageldon		灾劫 (Catalyst)
