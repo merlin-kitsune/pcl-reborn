@@ -1,6 +1,6 @@
-# wiki_clean 报告（2026-12-11）
+# wiki_clean 报告（2026-12-12）
 
-raw=33470 kept=28041 no_link=5429 links_dropped=1075 cf_unverified=5641 dup_lost=51 final=27990
+raw=33477 kept=28047 no_link=5430 links_dropped=1076 cf_unverified=5643 dup_lost=51 final=27996
 
 ## 被摘除的链接（最多 50 条：id, platform, slug, reason）
 55	cf	tale-of-kingdoms	name-mismatch
@@ -107,4 +107,4 @@ raw=33470 kept=28041 no_link=5429 links_dropped=1075 cf_unverified=5641 dup_lost
 3890	mr	masterful-machinery
 
 ## 其余统计
-rows=33470 kept_rows=28041 no_link_rows=5429 dup_lost_rows=51 final_rows=27990
+rows=33477 kept_rows=28047 no_link_rows=5430 dup_lost_rows=51 final_rows=27996
